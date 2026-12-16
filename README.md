@@ -1,83 +1,127 @@
 # raindrop.el
 
-Browse and manage your [Raindrop.io](https://raindrop.io/) bookmarks from Emacs. Run `M-x raindrop-list` to see bookmarks across all your collections, or put point on a URL in any buffer and run `M-x raindrop-add` to save it.
+Save the URL at point, search your [Raindrop.io](https://raindrop.io/) account and organise bookmarks without leaving Emacs.
+
+**Version 1.1.0** adds server-side search, collection paths, tag completion, moving bookmarks and favourites. After a change, Emacs updates the affected row from the API reply. You can keep working through a long list without downloading it again after every edit.
 
 ## Installation
 
-You need Emacs 28.1 or later with native JSON support, and curl 7.43 or later on Emacs’s `exec-path`.
+You need Emacs 28.1 or later with native JSON support and curl 7.43 or later on Emacs’s `exec-path`. The package uses built-in Emacs libraries. Only [raindrop.el](raindrop.el) is needed at runtime.
 
 ### Doom Emacs
 
-From the repository root, copy the package into your Doom configuration directory. For the usual `~/.config/doom` layout, run:
+From the repository root or the extracted release directory, run these commands for the usual `~/.config/doom` layout.
 
 ```sh
 mkdir -p ~/.config/doom/lisp
 cp raindrop.el ~/.config/doom/lisp/
 ```
 
-If you use a custom Doom directory, evaluate `M-: doom-user-dir RET` to find it and use that path in the commands above.
+If you use a custom configuration directory, evaluate `M-: doom-user-dir RET` to find it and use that path above.
 
-Add this line to your Doom `config.el`:
+Add the following to your Doom `config.el`. The Evil setting gives the bookmark buffer its own single-key commands.
 
 ```emacs-lisp
 (load (expand-file-name "lisp/raindrop.el" doom-user-dir))
+
+(with-eval-after-load 'evil
+  (evil-set-initial-state 'raindrop-mode 'emacs))
 ```
 
-Save the file. To load the package in your current session, place point after the closing parenthesis and run `M-x eval-last-sexp`. Doom loads the file automatically on subsequent starts.
+For a first installation, select the block and run `M-x eval-region`. If upgrading from 1.0.0, replace the old copy and restart Emacs, including the daemon if you use `emacsclient`. This loads the new keymap. Your existing authentication entry and default collection ID still work.
 
 ### Standard Emacs
 
-Download [raindrop.el](raindrop.el), run `M-x package-install-file`, and select the downloaded file. This installs the package and makes `raindrop-list` and `raindrop-add` available through `M-x`.
+Download the source file [raindrop.el](raindrop.el). Run `M-x package-install-file` and select the downloaded file. The four commands below load the package on demand.
 
 ## Connect your Raindrop account
 
-1. Open [Raindrop’s integration settings](https://app.raindrop.io/settings/integrations). Create an app for your personal account, open its settings, and copy the **Test token**.
-2. If you use GnuPG with Emacs, open `~/.authinfo.gpg` in Emacs. Add the following entry, replace `YOUR_TOKEN` with the token, and save the encrypted file:
+1. Create a personal app in [Raindrop’s integration settings](https://app.raindrop.io/settings/integrations), open its settings and copy the **Test token**.
+2. If you use GnuPG with Emacs, open `~/.authinfo.gpg` in Emacs. Replace `YOUR_TOKEN` in the following entry and save the file encrypted.
 
    ```text
    machine api.raindrop.io login raindrop password YOUR_TOKEN
    ```
 
-   You can also use another Emacs `auth-source` backend. Use `api.raindrop.io` as the host, `raindrop` as the login, and the token as the password.
-3. Run `M-x raindrop-list`. When loading finishes, the mode line shows the bookmark count. An empty account shows `[0]`.
+   You can also use another `auth-source` backend. Set the host to `api.raindrop.io`, the login to `raindrop` and the password to the token.
+3. Run `M-x raindrop-list`. The mode line shows the number of bookmarks after loading. An empty account shows `[0]`.
 
-The package retrieves the token through `auth-source` and sends it to curl over standard input. Requests go to the Raindrop API over HTTPS. [Raindrop authentication guide](https://developer.raindrop.io/v1/authentication/token)
+Emacs passes the token to curl through standard input and makes requests over HTTPS. Keep the token out of your Emacs configuration and Git repository. [Raindrop authentication guide](https://developer.raindrop.io/v1/authentication/token)
 
-## Using the bookmark list
+## Commands
 
-The `*Raindrop*` buffer shows **Title**, **Tags**, and **URL**. It fetches every page in the background and displays the complete list, newest first, excluding Trash. Click a column heading to sort, or run `M-x isearch-forward` to find a title, tag, or URL.
+| Command | What it does |
+| --- | --- |
+| `M-x raindrop-list` | Show all active bookmarks, newest first, and clear filters. |
+| `M-x raindrop-search` | Search the selected collection from the list, or search all bookmarks from another buffer. |
+| `M-x raindrop-collection` | Choose a collection by path or ID, then display its direct bookmarks. |
+| `M-x raindrop-add` | Save an HTTP or HTTPS URL. Emacs offers the URL at point. Use a prefix argument to choose a destination. |
+
+### Find and file a bookmark
+
+1. Run `M-x raindrop-collection` and choose **Unsorted**.
+2. Press `/` and enter a phrase or a tag such as `#typography`. Raindrop runs the search on the server. See the [search operators](https://help.raindrop.io/using-search#operators).
+3. Move to a result and press `f` to mark it as a favourite. The first column shows `*`.
+4. Press `M` (uppercase M) and choose a destination. A path such as `Research / Printing [12345]` shows both the parent and the collection ID. The row leaves the Unsorted view when Raindrop confirms the move.
+5. Press `A` to return to all bookmarks.
+
+### Keys in the bookmark list
 
 | Key | Action |
 | --- | --- |
-| `RET` | Open the bookmark at point using your configured browser. |
-| `a` | Add an HTTP or HTTPS URL. The title and comma-separated tags are optional. |
-| `e` | Edit the title and tags of the bookmark at point. |
-| `d` | Confirm and move the selected bookmark to Raindrop Trash. |
-| `g` | Refresh the list from Raindrop. |
+| `RET` | Open the selected URL using `browse-url`. |
+| `/` | Search the current scope. Clear the prompt and press `RET` to remove the search. |
+| `c` | Choose a collection and clear the search. |
+| `A` | Clear both filters and show all active bookmarks. |
+| `a` | Save to the configured default collection. |
+| `C-u a` | Choose a destination by name or numeric ID when adding. |
+| `e` | Edit the title and comma-separated tags. Use `TAB` to complete existing tags, or type a new one. |
+| `M` | Move the bookmark to another collection. |
+| `f` | Toggle favourite status. |
+| `d` | Confirm and move the bookmark to Raindrop Trash. |
+| `g` | Refresh using the current collection and search. |
 | `q` | Quit the bookmark view. |
 
-New bookmarks go to **Unsorted** by default. To save one to a different collection, run `C-u M-x raindrop-add` and enter its numeric collection ID when prompted. You can find the ID in the collection’s URL in the Raindrop web app.
+Click a column heading to sort. Use `M-x isearch-forward` to find text in the displayed rows. Collections with the same name have distinct ID suffixes. Choosing a parent collection shows its own bookmarks. Choose a child path to browse that subcollection.
+
+### Refresh behaviour
+
+List and search requests run in the background. Emacs keeps the previous view visible until all pages arrive. The collection and tag prompts fetch suggestions when opened. Press `C-g` to cancel while waiting.
+
+After a successful write, the list updates locally. Only Raindrop can determine whether a changed bookmark matches every search operator. When the mode line shows **g to recheck**, press `g` to rerun that search. Use `g` to pick up changes made in other clients too.
 
 ## Configuration
 
-Run `M-x customize-group RET raindrop RET`, or set these variables in your Emacs configuration.
+Run `M-x customize-group RET raindrop RET` after loading the package, or set the following variables in your Emacs configuration.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `raindrop-default-collection` | `-1` | Destination for new bookmarks. Use `-1` for Unsorted or a positive collection ID. |
-| `raindrop-page-size` | `50` | Bookmarks per API request, from 1 to 50. The list fetches subsequent pages automatically. |
-| `raindrop-request-timeout` | `30` | Maximum seconds for each API request. Use a positive integer. |
+| `raindrop-default-collection` | `-1` | Destination for new bookmarks. Use `-1` for Unsorted or a positive collection ID from the collection picker. |
+| `raindrop-page-size` | `50` | Bookmarks per API request, from 1 to 50. |
+| `raindrop-request-timeout` | `30` | Maximum seconds per API request. Use a positive integer. |
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Emacs asks you to set the auth-source password | Check the host and login against the example above. If you use an encrypted file, confirm Emacs can open it. |
-| HTTP 401 after replacing a token | Verify the new token, run `M-x auth-source-forget-all-cached`, then refresh the list. |
+| Missing auth-source password | Check the host and login against the example above. Confirm Emacs can open the encrypted file. |
+| HTTP 401 after replacing the token | Verify the new token, run `M-x auth-source-forget-all-cached` and refresh. |
 | HTTP 429 | Wait before refreshing. A page size of 50 uses the fewest requests for a full list. |
-| A connection fails while saving or deleting | Press `g` and check the bookmark’s state before repeating the operation. |
+| Names or tag suggestions are unavailable | Enter a collection ID or type tags manually. Check `*Messages*` for the API error. |
+| A connection fails during a change | Refresh and check the bookmark’s state before repeating the operation. |
 | Emacs reports “Install curl first” | Evaluate `M-: (executable-find "curl") RET`. A result of `nil` means Emacs cannot find curl on its executable path. |
+| A key runs an Evil command | Apply the Doom setting above, close the existing `*Raindrop*` buffer with `M-x kill-buffer` and reopen it. |
 
-## License
+## Development
 
-GNU General Public License, version 3 or later (`GPL-3.0-or-later`). [License text](https://www.gnu.org/licenses/gpl-3.0.html)
+Run the offline ERT tests from the repository root. The tests use simulated API replies and require no account.
+
+```sh
+emacs -Q --batch -L . -l raindrop-test.el -f ert-run-tests-batch-and-exit
+```
+
+The implementation uses the [Raindrop REST API](https://developer.raindrop.io/v1). The tests cover pagination, collection paths, search encoding, confirmed writes, concurrent refreshes and error handling.
+
+## Licence
+
+GNU General Public License, version 3 or later (`GPL-3.0-or-later`). [Licence text](https://www.gnu.org/licenses/gpl-3.0.html)
